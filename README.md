@@ -1,10 +1,16 @@
-﻿# Helfy Assignment
+# Helfy_Assigment
 
-## Run
-docker compose up -d
+This project is a full-stack demo system that combines multiple components to demonstrate an end-to-end environment.
+Backend: Node.js + Express (REST API with JWT authentication and log4js logging)  
+Frontend: Static HTML served by Nginx  
+Database: TiDB (PD/TiKV/TiDB cluster)  
+Messaging: Apache Kafka  
+CDC: TiCDC streaming DB changes into Kafka (canal-json format)  
+Consumer: Node.js consumer with kafkajs and log4js  
+Containerization: Docker & Docker Compose for orchestration  
 
-## Tests
-1. curl http://localhost:3000/
-2. Login API
-3. docker compose logs -f consumer
-4. docker run --rm --network helfy_assigment_default --entrypoint mysql mysql:8.0 -h tidb -P 4000 -uroot -e "USE appdb; INSERT INTO users (email,password) VALUES ('check@example.com','123');"
+
+## Quick Start
+To launch the entire environment, run:
+```bash
+docker compose up -d --build
