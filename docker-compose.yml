@@ -1,0 +1,99 @@
+services:
+  pd:
+    image: pingcap/pd:v7.5.0
+    command:
+      - --name=pd
+      - --data-dir=/pd
+      - --client-urls=http://0.0.0.0:2379
+      - --peer-urls=http://0.0.0.0:2380
+      - --advertise-client-urls=http://pd:2379
+      - --advertise-peer-urls=http://pd:2380
+      - --initial-cluster=pd=http://pd:2380
+      - --log-file=
+    ports: ["2379:2379","2380:2380"]
+
+  tikv:
+    image: pingcap/tikv:v7.5.0
+    depends_on: [pd]
+    command:
+      - --addr=0.0.0.0:20160
+      - --advertise-addr=tikv:20160
+      - --pd=pd:2379
+      - --log-file=
+
+  tidb:
+    image: pingcap/tidb:v7.5.0
+    depends_on: [pd, tikv]
+    command:
+      - --store=tikv
+      - --path=pd:2379
+      - --log-file=
+    ports: ["4000:4000","10080:10080"]
+
+  ticdc:
+    image: pingcap/ticdc:v7.5.0
+    depends_on: [pd]
+    entrypoint: ["/cdc"]
+    command: ["server","--pd=http://pd:2379","--addr=0.0.0.0:8300","--advertise-addr=ticdc:8300"]
+    ports: ["8300:8300"]
+
+  kafka:
+    image: bitnami/kafka:3.7
+    environment:
+      - KAFKA_CFG_NODE_ID=1
+      - KAFKA_CFG_PROCESS_ROLES=broker,controller
+      - KAFKA_CFG_CONTROLLER_QUORUM_VOTERS=1@kafka:9093
+      - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
+      - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
+      - ALLOW_PLAINTEXT_LISTENER=yes
+      - KAFKA_CFG_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_CFG_INTER_BROKER_LISTENER_NAME=PLAINTEXT
+      - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+    ports: ["9092:9092"]
+
+  api:
+    image: helfy-backend:latest
+    environment:
+      - PORT=3000
+      - DB_HOST=tidb
+      - DB_PORT=4000
+      - DB_USER=root
+      - DB_PASS=
+      - DB_NAME=appdb
+      - JWT_SECRET=secret
+    depends_on: [tidb]
+    ports: ["3000:3000"]
+
+  api-setup:
+    image: helfy-backend:latest
+    command: ["node","scripts/setup.js"]
+    environment:
+      - DB_HOST=tidb
+      - DB_PORT=4000
+      - DB_USER=root
+      - DB_PASS=
+      - DB_NAME=appdb
+      - DEFAULT_USER_EMAIL=admin@example.com
+      - DEFAULT_USER_PASSWORD=Admin123!
+    depends_on: [tidb]
+    restart: "no"
+
+  client:
+    image: helfy-frontend:latest
+    depends_on: [api]
+    ports: ["8080:80"]
+
+  cdc-create-feed:
+    image: pingcap/ticdc:v7.5.0
+    depends_on: [ticdc, kafka, tidb]
+    entrypoint: ["/cdc"]
+    command: ["cli","changefeed","create","--server=http://ticdc:8300","--sink-uri=kafka://kafka:9092/tidb-changes?protocol=canal-json","--changefeed-id=cf-tidb-to-kafka","--start-ts=0"]
+    restart: "no"
+
+  consumer:
+    image: helfy-consumer:latest
+    environment:
+      - KAFKA_BROKER=kafka:9092
+      - KAFKA_TOPIC=tidb-changes
+      - GROUP_ID=tidb-consumer
+    depends_on: [kafka]

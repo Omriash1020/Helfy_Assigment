@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Login</title></head>
+  <body>
+    <h1>Login</h1>
+    <form id="f">
+      <input id="email" placeholder="email" value="admin@example.com" required/><br/>
+      <input id="pass" placeholder="password" value="Admin123!" type="password" required/><br/>
+      <button type="submit">Login</button>
+    </form>
+    <pre id="out"></pre>
+    <script>
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const res = await fetch('/api/login', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({email: email.value.trim(), password: pass.value})
+        });
+        const data = await res.json();
+        out.textContent = JSON.stringify(data, null, 2);
+        if (data.token) {
+          const me = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + data.token }});
+          out.textContent += '\n\n/me:\n' + JSON.stringify(await me.json(), null, 2);
+        }
+      }
+    </script>
+  </body>
+</html>
